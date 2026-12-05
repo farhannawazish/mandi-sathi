@@ -7,8 +7,12 @@
     "node": ">=18.0.0"
   },
   "scripts": {
-    "postinstall": "npm --prefix backend install",
-    "build": "npm --prefix backend install && npm --prefix backend run build",
-    "start": "npm --prefix backend start"
+    "build": "npm --prefix backend run build",
+    "start": "node backend/server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2"
   }
 }
