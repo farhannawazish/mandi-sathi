@@ -72,7 +72,10 @@ export default function App() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [history, setHistory] = useState(readStoredHistory);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+
   const requestSeqRef = useRef(0);
+  const latestEntryRef = useRef(null);
+  const historyButtonRef = useRef(null);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -157,7 +160,7 @@ export default function App() {
   }, []);
 
   const runAnalysis = useCallback(
-    async (inputValues, { saveToHistory = false } = {}) => {
+    async (inputValues, { saveImmediately = false } = {}) => {
       const seq = ++requestSeqRef.current;
       setIsAnalyzing(true);
       try {
@@ -175,8 +178,9 @@ export default function App() {
 
         setBackendConnected(ok);
         setAdvice(result);
+        latestEntryRef.current = entry;
 
-        if (saveToHistory) {
+        if (saveImmediately) {
           recordEntry(entry);
         }
       } finally {
@@ -188,21 +192,23 @@ export default function App() {
     [crops, districts, moistureConditions, recordEntry]
   );
 
-  // Live recalculation on load and input changes
+  // Single debounced analysis call per input change + settled history snapshot without duplicate API call
   useEffect(() => {
     const analyzeTimer = setTimeout(() => {
-      runAnalysis(formData, { saveToHistory: false });
-    }, 200);
+      runAnalysis(formData, { saveImmediately: false });
+    }, 240);
 
     const historyTimer = setTimeout(() => {
-      runAnalysis(formData, { saveToHistory: true });
-    }, 1000);
+      if (latestEntryRef.current && isSameInput(latestEntryRef.current.input, formData)) {
+        recordEntry(latestEntryRef.current);
+      }
+    }, 1100);
 
     return () => {
       clearTimeout(analyzeTimer);
       clearTimeout(historyTimer);
     };
-  }, [formData, runAnalysis]);
+  }, [formData, runAnalysis, recordEntry]);
 
   const toggleLowDataMode = () => {
     setLowDataMode((prev) => {
@@ -219,7 +225,7 @@ export default function App() {
   const handleSelectPreset = (preset) => {
     setActivePresetId(preset.id);
     setFormData(preset.values);
-    runAnalysis(preset.values, { saveToHistory: true });
+    runAnalysis(preset.values, { saveImmediately: true });
   };
 
   const handleFormChange = (nextForm) => {
@@ -231,6 +237,7 @@ export default function App() {
     setActivePresetId('');
     setFormData(entry.input);
     setAdvice(entry.advice);
+    latestEntryRef.current = entry;
   };
 
   const handleClearHistory = () => {
@@ -255,6 +262,7 @@ export default function App() {
         onToggleLowData={toggleLowDataMode}
         historyCount={history.length}
         onOpenHistory={() => setIsHistoryOpen(true)}
+        historyButtonRef={historyButtonRef}
       />
 
       <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
@@ -282,6 +290,7 @@ export default function App() {
       <HistoryPanel
         isOpen={isHistoryOpen}
         onClose={() => setIsHistoryOpen(false)}
+        returnFocusRef={historyButtonRef}
         history={history}
         lowDataMode={lowDataMode}
         onLoadEntry={handleLoadHistoryEntry}

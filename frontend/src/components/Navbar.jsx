@@ -11,6 +11,7 @@ export default function Navbar({
   onToggleLowData,
   historyCount,
   onOpenHistory,
+  historyButtonRef,
 }) {
   const isLiveAi = isOnline && backendConnected && aiConfigured;
   const statusText = isLiveAi ? 'Live AI' : 'Offline Ready';
@@ -37,8 +38,9 @@ export default function Navbar({
               <button
                 key={preset.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => onSelectPreset(preset)}
-                className={`min-h-[40px] px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer transition-all duration-200 ease-out ${
+                className={`min-h-[44px] px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer transition-all duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14532D] focus-visible:ring-offset-2 ${
                   active
                     ? 'bg-[#14532D] text-white'
                     : 'bg-stone-100 text-[#57534E] hover:bg-stone-200 hover:text-[#1C1917]'
@@ -52,9 +54,11 @@ export default function Navbar({
 
         <div className="order-2 lg:order-3 flex items-center gap-2">
           <button
+            ref={historyButtonRef}
             type="button"
             onClick={onOpenHistory}
-            className="min-h-[40px] px-3 rounded-lg border border-stone-200 bg-white hover:border-[#14532D] text-xs font-semibold text-[#1C1917] inline-flex items-center gap-1.5 cursor-pointer transition-all duration-200 ease-out"
+            aria-label={`Open saved checks (${historyCount})`}
+            className="min-h-[44px] px-3 rounded-lg border border-stone-200 bg-white hover:border-[#14532D] text-xs font-semibold text-[#1C1917] inline-flex items-center gap-1.5 cursor-pointer transition-all duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14532D] focus-visible:ring-offset-2"
           >
             {!lowDataMode && (
               <History className="h-3.5 w-3.5 text-[#57534E]" aria-hidden="true" />
@@ -66,7 +70,7 @@ export default function Navbar({
             type="button"
             onClick={onToggleLowData}
             aria-pressed={lowDataMode}
-            className={`min-h-[40px] px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all duration-200 ease-out ${
+            className={`min-h-[44px] px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14532D] focus-visible:ring-offset-2 ${
               lowDataMode
                 ? 'bg-[#14532D] text-white border-[#14532D]'
                 : 'bg-white text-[#57534E] border-stone-200 hover:text-[#1C1917]'
@@ -80,7 +84,11 @@ export default function Navbar({
             </span>
           </button>
 
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#57534E] pl-1">
+          <span
+            role="status"
+            aria-live="polite"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#57534E] pl-1"
+          >
             <span
               className={`h-2 w-2 rounded-full ${
                 isLiveAi ? 'bg-[#15803D]' : 'bg-[#D97706]'

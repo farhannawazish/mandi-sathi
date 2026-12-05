@@ -8,7 +8,8 @@
   },
   "scripts": {
     "build": "npm install --no-audit --no-fund && npm --prefix backend install --no-audit --no-fund",
-    "start": "node backend/server.js"
+    "start": "node backend/server.js",
+    "test": "npm --prefix backend test && npm --prefix frontend test"
   },
   "dependencies": {
     "cors": "^2.8.5",

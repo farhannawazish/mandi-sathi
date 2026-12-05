@@ -8,8 +8,17 @@ const GEMINI_ENDPOINT =
   'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 
 const ALLOWED_VERDICTS = new Set(['SELL NOW', 'DRY & HOLD', 'COLD STORAGE']);
+const CACHE_TTL_MS = 5 * 60_000;
+const CACHE_MAX_ENTRIES = 100;
+const responseCache = new Map();
 
-export function lookupContext(input) {
+function clampNumber(value, min, max, fallback) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(num)));
+}
+
+export function lookupContext(input = {}) {
   const crop =
     BIHAR_CROPS.find((item) => item.id === input.cropId) || BIHAR_CROPS[0];
   const district =
@@ -19,140 +28,168 @@ export function lookupContext(input) {
     MOISTURE_CONDITIONS.find((item) => item.id === input.moistureId) ||
     MOISTURE_CONDITIONS[0];
 
-  const quantityQtl = Math.max(1, Number(input.quantityQtl) || 1);
-  const offeredPrice = Math.max(0, Number(input.offeredPrice) || 0);
+  const quantityQtl = clampNumber(input.quantityQtl, 1, 5000, 1);
+  const offeredPrice = clampNumber(input.offeredPrice, 0, 100000, 0);
 
   return { crop, district, moisture, quantityQtl, offeredPrice };
 }
 
-export function calculateOfflineAdvice(input) {
-  const { crop, district, moisture, quantityQtl, offeredPrice } =
-    lookupContext(input);
-
+function computeFairRange(crop, district) {
   const districtAdj =
     crop.id === 'makhana' ? district.priceOffset * 3 : district.priceOffset;
   const fairMin = Math.round(crop.fairRange[0] + districtAdj * 0.5);
   const fairMax = Math.round(crop.fairRange[1] + districtAdj);
   const fairMid = Math.round((fairMin + fairMax) / 2);
+  return { fairMin, fairMax, fairMid };
+}
 
-  let verdict = 'SELL NOW';
-  let channel = crop.primaryChannel;
-  let postHarvestCostPerQtl = 0;
-  let riskLevel = moisture.riskLevel;
-  let riskScore = moisture.riskScore;
-  let riskReason = '';
-  let actionSteps = [];
-  let summary = '';
-
+function evaluateDecision({ crop, district, moisture, offeredPrice, fairMin, fairMax, fairMid }) {
   const isPerishableCase = crop.isPerishable || moisture.id === 'perishable';
 
   if (isPerishableCase) {
-    riskLevel = 'High';
-    riskScore = Math.max(82, moisture.riskScore);
     if (offeredPrice >= fairMin * 0.96) {
-      verdict = 'SELL NOW';
-      channel = crop.altChannel;
-      riskReason = 'Fresh produce loses value quickly; lock in this fair rate today.';
-      summary = `Your ₹${offeredPrice.toLocaleString('en-IN')}/qtl bid meets the ${district.name} fair floor.`;
-      actionSteps = [
-        'Dispatch early morning in ventilated crates to avoid heat.',
-        'Confirm digital weighing and same-day UPI settlement first.',
-        'Grade out bruised fruit to protect Grade-A rates.',
-      ];
-    } else {
-      verdict = 'COLD STORAGE';
-      channel = crop.primaryChannel;
-      postHarvestCostPerQtl = crop.storageCostPerQtl || 180;
-      riskReason = 'High spoilage risk within 24–48 hours without cooling.';
-      summary = `Trader bid is below ${district.name} fair value (₹${fairMin.toLocaleString('en-IN')}–₹${fairMax.toLocaleString('en-IN')}/qtl).`;
-      actionSteps = [
+      return {
+        verdict: 'SELL NOW',
+        channel: crop.altChannel,
+        postHarvestCostPerQtl: 0,
+        riskLevel: 'High',
+        riskScore: Math.max(82, moisture.riskScore),
+        riskReason: 'Fresh produce loses value quickly; lock in this fair rate today.',
+        summary: `Your ₹${offeredPrice.toLocaleString('en-IN')}/qtl bid meets the ${district.name} fair floor.`,
+        actionSteps: [
+          'Dispatch early morning in ventilated crates to avoid heat.',
+          'Confirm digital weighing and same-day UPI settlement first.',
+          'Grade out bruised fruit to protect Grade-A rates.',
+        ],
+      };
+    }
+
+    return {
+      verdict: 'COLD STORAGE',
+      channel: crop.primaryChannel,
+      postHarvestCostPerQtl: crop.storageCostPerQtl || 180,
+      riskLevel: 'High',
+      riskScore: Math.max(82, moisture.riskScore),
+      riskReason: 'High spoilage risk within 24–48 hours without cooling.',
+      summary: `Trader bid is below ${district.name} fair value (₹${fairMin.toLocaleString('en-IN')}–₹${fairMax.toLocaleString('en-IN')}/qtl).`,
+      actionSteps: [
         'Shift stock to nearby cold storage within 6 hours.',
         'Contact FPO or list on eNAM for metro buyers.',
         'Pre-cool and grade into uniform boxes for better bids.',
-      ];
-    }
-  } else if (moisture.id === 'high') {
-    verdict = 'DRY & HOLD';
-    postHarvestCostPerQtl = crop.dryingCostPerQtl;
-    riskLevel = 'High';
-    riskScore = 82;
-    channel = crop.pacsEligible
-      ? 'Dry to <17%, then PACS / BSFC MSP Center'
-      : `Dry to <14%, then ${crop.primaryChannel}`;
-    riskReason = 'Moisture above 17% fails PACS norms and brings steep cuts.';
-    summary = `Sun-drying wet ${crop.name} recovers full ${district.name} MSP and mandi rates.`;
-    actionSteps = [
-      'Sun-dry on tarpaulin for 2 days below 14% moisture.',
-      crop.pacsEligible
-        ? 'Test moisture at PACS center (17% cutoff) for MSP.'
-        : 'Verify <14% moisture and list on eNAM mandi.',
-      'Store in dry, raised airtight bags away from walls.',
-    ];
-  } else if (moisture.id === 'medium' && offeredPrice < fairMin * 0.95) {
-    verdict = 'DRY & HOLD';
-    postHarvestCostPerQtl = crop.dryingCostPerQtl;
-    riskLevel = 'Medium';
-    riskScore = 50;
-    channel = crop.primaryChannel;
-    riskReason = '14–17% moisture invites deductions; brief drying protects price.';
-    summary = `Brief sun-drying pushes your lot above the ₹${fairMin.toLocaleString('en-IN')}/qtl floor.`;
-    actionSteps = [
-      'Sun-dry 1 day until grains crack cleanly (<14%).',
-      `Request ₹${fairMin.toLocaleString('en-IN')}–₹${fairMax.toLocaleString('en-IN')}/qtl at ${district.name}.`,
-      'Keep Aadhaar, land receipt, and passbook ready for payment.',
-    ];
-  } else if (offeredPrice < fairMin * 0.92) {
-    verdict = 'DRY & HOLD';
-    postHarvestCostPerQtl = crop.storageCostPerQtl;
-    riskLevel = 'Low';
-    riskScore = 22;
-    channel = crop.primaryChannel;
-    riskReason = 'Dry stock stores safely; holding avoids selling below benchmark.';
-    summary = `Bid trails ${district.name} fair rate by ₹${(fairMin - offeredPrice).toLocaleString('en-IN')}/qtl.`;
-    actionSteps = [
-      'Hold dry stock in raised bags, skip low bids.',
-      'Compare active bids at district mandi or PACS.',
-      'Factor ₹50/qtl transport before moving grain to mandi.',
-    ];
-  } else {
-    verdict = 'SELL NOW';
-    channel =
-      offeredPrice >= fairMid ? 'Local Buyer / Direct Farm-Gate Sale' : crop.primaryChannel;
-    riskLevel = moisture.id === 'dry' ? 'Low' : 'Medium';
-    riskScore = moisture.id === 'dry' ? 18 : 42;
-    riskReason =
+      ],
+    };
+  }
+
+  if (moisture.id === 'high') {
+    return {
+      verdict: 'DRY & HOLD',
+      channel: crop.pacsEligible
+        ? 'Dry to <17%, then PACS / BSFC MSP Center'
+        : `Dry to <14%, then ${crop.primaryChannel}`,
+      postHarvestCostPerQtl: crop.dryingCostPerQtl,
+      riskLevel: 'High',
+      riskScore: 82,
+      riskReason: 'Moisture above 17% fails PACS norms and brings steep cuts.',
+      summary: `Sun-drying wet ${crop.name} recovers full ${district.name} MSP and mandi rates.`,
+      actionSteps: [
+        'Sun-dry on tarpaulin for 2 days below 14% moisture.',
+        crop.pacsEligible
+          ? 'Test moisture at PACS center (17% cutoff) for MSP.'
+          : 'Verify <14% moisture and list on eNAM mandi.',
+        'Store in dry, raised airtight bags away from walls.',
+      ],
+    };
+  }
+
+  if (moisture.id === 'medium' && offeredPrice < fairMin * 0.95) {
+    return {
+      verdict: 'DRY & HOLD',
+      channel: crop.primaryChannel,
+      postHarvestCostPerQtl: crop.dryingCostPerQtl,
+      riskLevel: 'Medium',
+      riskScore: 50,
+      riskReason: '14–17% moisture invites deductions; brief drying protects price.',
+      summary: `Brief sun-drying pushes your lot above the ₹${fairMin.toLocaleString('en-IN')}/qtl floor.`,
+      actionSteps: [
+        'Sun-dry 1 day until grains crack cleanly (<14%).',
+        `Request ₹${fairMin.toLocaleString('en-IN')}–₹${fairMax.toLocaleString('en-IN')}/qtl at ${district.name}.`,
+        'Keep Aadhaar, land receipt, and passbook ready for payment.',
+      ],
+    };
+  }
+
+  if (offeredPrice < fairMin * 0.92) {
+    return {
+      verdict: 'DRY & HOLD',
+      channel: crop.primaryChannel,
+      postHarvestCostPerQtl: crop.storageCostPerQtl,
+      riskLevel: 'Low',
+      riskScore: 22,
+      riskReason: 'Dry stock stores safely; holding avoids selling below benchmark.',
+      summary: `Bid trails ${district.name} fair rate by ₹${(fairMin - offeredPrice).toLocaleString('en-IN')}/qtl.`,
+      actionSteps: [
+        'Hold dry stock in raised bags, skip low bids.',
+        'Compare active bids at district mandi or PACS.',
+        'Factor ₹50/qtl transport before moving grain to mandi.',
+      ],
+    };
+  }
+
+  return {
+    verdict: 'SELL NOW',
+    channel:
+      offeredPrice >= fairMid ? 'Local Buyer / Direct Farm-Gate Sale' : crop.primaryChannel,
+    postHarvestCostPerQtl: 0,
+    riskLevel: moisture.id === 'dry' ? 'Low' : 'Medium',
+    riskScore: moisture.id === 'dry' ? 18 : 42,
+    riskReason:
       moisture.id === 'dry'
         ? 'Dry grain and competitive offer minimize storage risk.'
-        : 'Competitive bid; sell promptly before moisture warms bags.';
-    summary = `Offered ₹${offeredPrice.toLocaleString('en-IN')}/qtl aligns with ${district.name} mandi benchmarks.`;
-    actionSteps = [
+        : 'Competitive bid; sell promptly before moisture warms bags.',
+    summary: `Offered ₹${offeredPrice.toLocaleString('en-IN')}/qtl aligns with ${district.name} mandi benchmarks.`,
+    actionSteps: [
       'Weigh on electronic scales with zero arbitrary cuts.',
       'Verify PACS or eNAM rate before finalizing sale.',
       'Collect signed receipt and full UPI/bank payment upfront.',
-    ];
-  }
+    ],
+  };
+}
+
+export function calculateOfflineAdvice(input) {
+  const { crop, district, moisture, quantityQtl, offeredPrice } =
+    lookupContext(input);
+  const { fairMin, fairMax, fairMid } = computeFairRange(crop, district);
+  const decision = evaluateDecision({
+    crop,
+    district,
+    moisture,
+    offeredPrice,
+    fairMin,
+    fairMax,
+    fairMid,
+  });
 
   const targetPrice =
-    verdict === 'SELL NOW' && offeredPrice > fairMid ? offeredPrice : fairMid;
-  const rawGainPerQtl = targetPrice - offeredPrice - postHarvestCostPerQtl;
+    decision.verdict === 'SELL NOW' && offeredPrice > fairMid ? offeredPrice : fairMid;
+  const rawGainPerQtl = targetPrice - offeredPrice - decision.postHarvestCostPerQtl;
   const estimatedNetGain = Math.max(0, Math.round(rawGainPerQtl * quantityQtl));
 
   const buyerPitch = `Hello Sir, I have ${quantityQtl} quintals of ${crop.name} (${moisture.label}) ready near ${district.name}. Current 2026–27 ${crop.pacsEligible ? 'MSP/PACS' : 'mandi'} benchmark is ₹${crop.msp2026.toLocaleString('en-IN')}/qtl and fair ${district.name} rates are ₹${fairMin.toLocaleString('en-IN')}–₹${fairMax.toLocaleString('en-IN')}/qtl. For clean, properly weighed stock, my target price is ₹${targetPrice.toLocaleString('en-IN')}/qtl with same-day payment. Please confirm your best rate.`;
 
   return {
-    verdict,
+    verdict: decision.verdict,
     fairPriceMin: fairMin,
     fairPriceMax: fairMax,
     fairTarget: targetPrice,
     estimatedNetGain,
     spoilageRisk: {
-      level: riskLevel,
-      score: riskScore,
-      reason: riskReason,
+      level: decision.riskLevel,
+      score: decision.riskScore,
+      reason: decision.riskReason,
     },
-    recommendedChannel: channel,
-    summary,
-    actionSteps,
+    recommendedChannel: decision.channel,
+    summary: decision.summary,
+    actionSteps: decision.actionSteps,
     buyerPitch,
     engineSource: 'offline',
   };
@@ -171,7 +208,10 @@ function normalizeGeminiPayload(raw, fallback) {
     : fallback.spoilageRisk.level;
 
   const actionSteps = Array.isArray(raw.actionSteps)
-    ? raw.actionSteps.filter((step) => typeof step === 'string' && step.trim()).slice(0, 3)
+    ? raw.actionSteps
+        .filter((step) => typeof step === 'string' && step.trim())
+        .map((step) => step.trim())
+        .slice(0, 3)
     : [];
 
   if (
@@ -219,6 +259,8 @@ function normalizeGeminiPayload(raw, fallback) {
 }
 
 export async function analyzeOfferWithGeminiOrFallback(input) {
+  const context = lookupContext(input);
+  const { crop, district, moisture, quantityQtl, offeredPrice } = context;
   const offlineFallback = calculateOfflineAdvice(input);
   const apiKey = process.env.GEMINI_API_KEY?.trim();
 
@@ -226,8 +268,11 @@ export async function analyzeOfferWithGeminiOrFallback(input) {
     return offlineFallback;
   }
 
-  const { crop, district, moisture, quantityQtl, offeredPrice } =
-    lookupContext(input);
+  const cacheKey = `${crop.id}:${district.id}:${moisture.id}:${quantityQtl}:${offeredPrice}`;
+  const cached = responseCache.get(cacheKey);
+  if (cached && Date.now() - cached.createdAt < CACHE_TTL_MS) {
+    return cached.value;
+  }
 
   const prompt = [
     'You are Mandi-Sathi, an expert Bihar post-harvest agriculture and mandi pricing advisor.',
@@ -287,7 +332,17 @@ export async function analyzeOfferWithGeminiOrFallback(input) {
 
     const cleaned = rawText.replace(/```json|```/gi, '').trim();
     const parsed = JSON.parse(cleaned);
-    return normalizeGeminiPayload(parsed, offlineFallback) || offlineFallback;
+    const normalized = normalizeGeminiPayload(parsed, offlineFallback);
+    if (!normalized) {
+      return offlineFallback;
+    }
+
+    if (responseCache.size >= CACHE_MAX_ENTRIES) {
+      const oldestKey = responseCache.keys().next().value;
+      responseCache.delete(oldestKey);
+    }
+    responseCache.set(cacheKey, { value: normalized, createdAt: Date.now() });
+    return normalized;
   } catch {
     return offlineFallback;
   } finally {

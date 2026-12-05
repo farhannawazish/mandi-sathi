@@ -49,7 +49,7 @@ export default function DecisionDashboard({
 
   const accent =
     VERDICT_ACCENTS[advice.verdict] || VERDICT_ACCENTS['DRY & HOLD'];
-  const bidNumeric = Number(offeredPrice) || 0;
+  const bidNumeric = Math.max(0, Number(offeredPrice) || 0);
   const fairTarget =
     advice.fairTarget ||
     Math.round((advice.fairPriceMin + advice.fairPriceMax) / 2);
@@ -61,6 +61,9 @@ export default function DecisionDashboard({
       } else {
         const helper = document.createElement('textarea');
         helper.value = advice.buyerPitch;
+        helper.setAttribute('readonly', '');
+        helper.style.position = 'absolute';
+        helper.style.left = '-9999px';
         document.body.appendChild(helper);
         helper.select();
         document.execCommand('copy');
@@ -78,6 +81,7 @@ export default function DecisionDashboard({
   return (
     <section
       aria-label="Decision Summary"
+      aria-live="polite"
       className={`bg-white border border-stone-200 ${accent.topBorder} rounded-2xl p-6 shadow-sm divide-y divide-stone-100 transition-all duration-200 ease-out ${
         isAnalyzing && !lowDataMode ? 'opacity-70' : 'opacity-100'
       }`}
@@ -114,6 +118,10 @@ export default function DecisionDashboard({
           <div className="text-xl sm:text-2xl font-extrabold text-[#1C1917] tabular-nums mt-1">
             ₹{fairTarget.toLocaleString('en-IN')}
           </div>
+          <div className="text-[11px] text-[#57534E] tabular-nums mt-0.5">
+            ₹{advice.fairPriceMin.toLocaleString('en-IN')}–₹
+            {advice.fairPriceMax.toLocaleString('en-IN')}/qtl
+          </div>
         </div>
 
         <div>
@@ -134,7 +142,10 @@ export default function DecisionDashboard({
               key={index}
               className="flex items-start gap-2.5 text-sm text-[#1C1917]"
             >
-              <span className="h-5 w-5 rounded-full bg-[#14532D]/10 text-[#14532D] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+              <span
+                className="h-5 w-5 rounded-full bg-[#14532D]/10 text-[#14532D] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5"
+                aria-hidden="true"
+              >
                 {index + 1}
               </span>
               <span className="leading-snug">{step}</span>
@@ -149,7 +160,7 @@ export default function DecisionDashboard({
           <button
             type="button"
             onClick={handleCopyPitch}
-            className="min-h-[48px] px-4 py-2.5 rounded-xl bg-[#14532D] hover:bg-[#14532D]/90 text-white font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer transition-all duration-200 ease-out"
+            className="min-h-[48px] px-4 py-2.5 rounded-xl bg-[#14532D] hover:bg-[#14532D]/90 text-white font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer transition-all duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14532D] focus-visible:ring-offset-2"
           >
             {!lowDataMode &&
               (copied ? (
@@ -164,7 +175,7 @@ export default function DecisionDashboard({
             href={whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="min-h-[48px] px-4 py-2.5 rounded-xl border border-stone-200 bg-[#FAF8F5] hover:border-[#14532D] text-[#1C1917] font-bold text-sm inline-flex items-center justify-center gap-2 transition-all duration-200 ease-out"
+            className="min-h-[48px] px-4 py-2.5 rounded-xl border border-stone-200 bg-[#FAF8F5] hover:border-[#14532D] text-[#1C1917] font-bold text-sm inline-flex items-center justify-center gap-2 transition-all duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14532D] focus-visible:ring-offset-2"
           >
             {!lowDataMode && (
               <MessageCircle
@@ -181,7 +192,7 @@ export default function DecisionDashboard({
             type="button"
             onClick={() => setShowMessage((prev) => !prev)}
             aria-expanded={showMessage}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-[#57534E] hover:text-[#1C1917] py-1 cursor-pointer"
+            className="min-h-[36px] inline-flex items-center gap-1 text-xs font-semibold text-[#57534E] hover:text-[#1C1917] py-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14532D] rounded"
           >
             <span>{showMessage ? 'Hide message' : 'View message'}</span>
             {!lowDataMode &&
