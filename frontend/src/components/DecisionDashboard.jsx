@@ -1,5 +1,13 @@
-import { useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Copy, MessageCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  MessageCircle,
+  Square,
+  Volume2,
+} from 'lucide-react';
 
 const VERDICT_ACCENTS = {
   'SELL NOW': {
@@ -24,6 +32,25 @@ export default function DecisionDashboard({
 }) {
   const [copied, setCopied] = useState(false);
   const [showMessage, setShowMessage] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+
+  const speechSupported =
+    typeof window !== 'undefined' &&
+    'speechSynthesis' in window &&
+    typeof SpeechSynthesisUtterance !== 'undefined';
+
+  useEffect(() => {
+    if (speechSupported) {
+      window.speechSynthesis.cancel();
+    }
+    setIsSpeaking(false);
+
+    return () => {
+      if (speechSupported) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, [advice, speechSupported]);
 
   if (isAnalyzing && !advice) {
     return (
@@ -53,6 +80,35 @@ export default function DecisionDashboard({
   const fairTarget =
     advice.fairTarget ||
     Math.round((advice.fairPriceMin + advice.fairPriceMax) / 2);
+
+  const handleListenToggle = () => {
+    if (!speechSupported) return;
+
+    if (isSpeaking) {
+      window.speechSynthesis.cancel();
+      setIsSpeaking(false);
+      return;
+    }
+
+    const firstStep = advice.actionSteps?.[0] || '';
+    const spokenText = [
+      `Advice: ${advice.verdict}.`,
+      `Fair price range is ${advice.fairPriceMin} to ${advice.fairPriceMax} rupees per quintal.`,
+      firstStep ? `First step: ${firstStep}` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(spokenText);
+    utterance.lang = 'en-IN';
+    utterance.rate = 0.95;
+    utterance.onend = () => setIsSpeaking(false);
+    utterance.onerror = () => setIsSpeaking(false);
+
+    setIsSpeaking(true);
+    window.speechSynthesis.speak(utterance);
+  };
 
   const handleCopyPitch = async () => {
     try {
@@ -86,17 +142,41 @@ export default function DecisionDashboard({
         isAnalyzing && !lowDataMode ? 'opacity-70' : 'opacity-100'
       }`}
     >
-      {/* 1. Clear Verdict Header */}
+      {/* 1. Clear Verdict Header + 1-Tap Listen */}
       <div className="pb-5">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <span
-            className={`inline-flex items-center px-3.5 py-1.5 rounded-xl text-sm font-extrabold tracking-wide ${accent.badge}`}
-          >
-            {advice.verdict}
-          </span>
-          <span className="text-xs font-medium text-[#57534E]">
-            {advice.recommendedChannel}
-          </span>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span
+              className={`inline-flex items-center px-3.5 py-1.5 rounded-xl text-sm font-extrabold tracking-wide ${accent.badge}`}
+            >
+              {advice.verdict}
+            </span>
+            <span className="text-xs font-medium text-[#57534E]">
+              {advice.recommendedChannel}
+            </span>
+          </div>
+
+          {speechSupported && (
+            <button
+              type="button"
+              onClick={handleListenToggle}
+              aria-pressed={isSpeaking}
+              aria-label={isSpeaking ? 'Stop reading advice' : 'Listen to advice'}
+              className={`min-h-[44px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14532D] focus-visible:ring-offset-2 ${
+                isSpeaking
+                  ? 'bg-[#B91C1C] text-white border-[#B91C1C]'
+                  : 'bg-[#FAF8F5] text-[#1C1917] border-stone-200 hover:border-[#14532D]'
+              }`}
+            >
+              {!lowDataMode &&
+                (isSpeaking ? (
+                  <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                ) : (
+                  <Volume2 className="h-4 w-4 text-[#14532D]" aria-hidden="true" />
+                ))}
+              <span>{isSpeaking ? 'Stop' : 'Listen'}</span>
+            </button>
+          )}
         </div>
 
         <p className="text-sm sm:text-base font-medium text-[#1C1917] mt-3 leading-snug">
@@ -126,7 +206,7 @@ export default function DecisionDashboard({
 
         <div>
           <div className="text-xs font-semibold text-[#57534E]">
-            Extra Profit
+            Extra Earnings
           </div>
           <div className="text-xl sm:text-2xl font-extrabold text-[#14532D] tabular-nums mt-1">
             +₹{advice.estimatedNetGain.toLocaleString('en-IN')}
@@ -154,7 +234,7 @@ export default function DecisionDashboard({
         </ul>
       </div>
 
-      {/* 4. Primary Action Row + Expandable Pitch Preview */}
+      {/* 4. Side-by-Side Copy Pitch + Send on WhatsApp */}
       <div className="pt-5 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <button
@@ -168,7 +248,7 @@ export default function DecisionDashboard({
               ) : (
                 <Copy className="h-4 w-4" aria-hidden="true" />
               ))}
-            <span>{copied ? 'Copied to Clipboard ✓' : 'Copy Buyer Pitch'}</span>
+            <span>{copied ? 'Copied ✓' : 'Copy Pitch'}</span>
           </button>
 
           <a
@@ -183,7 +263,7 @@ export default function DecisionDashboard({
                 aria-hidden="true"
               />
             )}
-            <span>WhatsApp Trader</span>
+            <span>Send on WhatsApp</span>
           </a>
         </div>
 
