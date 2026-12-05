@@ -7,7 +7,7 @@
     "node": ">=18.0.0"
   },
   "scripts": {
-    "build": "npm --prefix backend run build",
+    "build": "npm install --no-audit --no-fund && npm --prefix backend install --no-audit --no-fund",
     "start": "node backend/server.js"
   },
   "dependencies": {
