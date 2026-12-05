@@ -1,17 +1,50 @@
-import { BookmarkPlus, IndianRupee } from 'lucide-react';
+const MOISTURE_OPTIONS = [
+  { id: 'dry', label: 'Dry <14%' },
+  { id: 'medium', label: 'Medium 14–17%' },
+  { id: 'wet', label: 'Wet / Fresh' },
+];
 
 export default function AdvisorForm({
   crops,
   districts,
-  moistureConditions,
   formData,
   onChange,
-  onSaveSnapshot,
-  isAnalyzing,
-  lowDataMode,
 }) {
   const selectedCrop =
     crops.find((crop) => crop.id === formData.cropId) || crops[0];
+
+  const activeMoistureChoice =
+    formData.moistureId === 'high' || formData.moistureId === 'perishable'
+      ? 'wet'
+      : formData.moistureId;
+
+  const handleCropChange = (cropId) => {
+    let nextMoisture = formData.moistureId;
+    if (cropId === 'litchi' && nextMoisture === 'high') {
+      nextMoisture = 'perishable';
+    } else if (cropId !== 'litchi' && nextMoisture === 'perishable') {
+      nextMoisture = 'high';
+    }
+    onChange({
+      ...formData,
+      cropId,
+      moistureId: nextMoisture,
+    });
+  };
+
+  const handleMoistureClick = (choiceId) => {
+    const mapped =
+      choiceId === 'wet'
+        ? formData.cropId === 'litchi'
+          ? 'perishable'
+          : 'high'
+        : choiceId;
+
+    onChange({
+      ...formData,
+      moistureId: mapped,
+    });
+  };
 
   const handleFieldChange = (field, value) => {
     onChange({
@@ -20,32 +53,31 @@ export default function AdvisorForm({
     });
   };
 
-  const adjustNumber = (field, delta, minValue) => {
-    const current = Number(formData[field]) || 0;
-    handleFieldChange(field, Math.max(minValue, current + delta));
-  };
+  const ratePrefix =
+    selectedCrop?.id === 'makhana' || selectedCrop?.id === 'litchi'
+      ? 'Benchmark'
+      : 'MSP';
 
   return (
-    <form
-      onSubmit={onSaveSnapshot}
-      className="bg-white border border-[#E7E5E4] rounded-2xl p-5 shadow-sm space-y-5"
+    <section
+      aria-label="Offer Details"
+      className="bg-white border border-stone-200 rounded-2xl p-6 space-y-5 shadow-sm"
     >
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h2 className="text-base font-extrabold text-[#1C1917]">
-            1. Crop &amp; Offer Details
-          </h2>
-          <p className="text-xs text-[#57534E] mt-0.5">
-            Tap pills or adjust numbers — verdict updates live.
-          </p>
-        </div>
-      </div>
-
       <div>
-        <span className="block text-xs font-bold uppercase tracking-wider text-[#57534E] mb-2">
-          Select Crop
-        </span>
-        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Crop">
+        <div className="flex items-center justify-between gap-2 mb-2.5">
+          <span className="text-sm font-bold text-[#1C1917]">Crop</span>
+          {selectedCrop && (
+            <span className="text-xs font-semibold text-[#14532D] tabular-nums">
+              {ratePrefix}: ₹{selectedCrop.msp2026.toLocaleString('en-IN')}/qtl
+            </span>
+          )}
+        </div>
+
+        <div
+          className="grid grid-cols-3 sm:grid-cols-5 gap-2"
+          role="radiogroup"
+          aria-label="Crop"
+        >
           {crops.map((crop) => {
             const active = crop.id === formData.cropId;
             const shortName = crop.name.replace(' (Common)', '');
@@ -55,11 +87,11 @@ export default function AdvisorForm({
                 type="button"
                 role="radio"
                 aria-checked={active}
-                onClick={() => handleFieldChange('cropId', crop.id)}
-                className={`min-h-[48px] px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-all duration-200 ease-out ${
+                onClick={() => handleCropChange(crop.id)}
+                className={`min-h-[48px] px-2 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-all duration-200 ease-out ${
                   active
                     ? 'bg-[#14532D] text-white border-[#14532D]'
-                    : 'bg-[#FAF8F5] text-[#1C1917] border-[#E7E5E4] hover:border-[#14532D]'
+                    : 'bg-[#FAF8F5] text-[#1C1917] border-stone-200 hover:border-[#14532D]'
                 }`}
               >
                 {shortName}
@@ -67,26 +99,20 @@ export default function AdvisorForm({
             );
           })}
         </div>
-
-        {selectedCrop && (
-          <div className="mt-2.5 rounded-xl bg-[#D97706]/10 border border-[#D97706]/25 px-3 py-2 text-xs font-semibold text-[#B45309]">
-            {selectedCrop.badgeLabel}
-          </div>
-        )}
       </div>
 
       <div>
         <label
           htmlFor="district-select"
-          className="block text-xs font-bold uppercase tracking-wider text-[#57534E] mb-2"
+          className="block text-sm font-bold text-[#1C1917] mb-2"
         >
-          Bihar District / Mandi
+          District
         </label>
         <select
           id="district-select"
           value={formData.districtId}
           onChange={(e) => handleFieldChange('districtId', e.target.value)}
-          className="w-full min-h-[48px] px-3 rounded-xl border border-[#E7E5E4] bg-[#FAF8F5] text-sm font-semibold text-[#1C1917] focus:outline-none focus:border-[#14532D] transition-all duration-200 ease-out"
+          className="w-full min-h-[48px] px-3.5 rounded-xl border border-stone-200 bg-[#FAF8F5] text-sm font-semibold text-[#1C1917] focus:outline-none focus:border-[#14532D] transition-all duration-200 ease-out"
         >
           {districts.map((district) => (
             <option key={district.id} value={district.id}>
@@ -97,116 +123,75 @@ export default function AdvisorForm({
       </div>
 
       <div>
-        <span className="block text-xs font-bold uppercase tracking-wider text-[#57534E] mb-2">
-          Moisture Grade / Condition
+        <span className="block text-sm font-bold text-[#1C1917] mb-2">
+          Moisture
         </span>
         <div
-          className="grid grid-cols-2 gap-2"
+          className="grid grid-cols-3 gap-2"
           role="radiogroup"
-          aria-label="Moisture Grade"
+          aria-label="Moisture"
         >
-          {moistureConditions.map((item) => {
-            const active = item.id === formData.moistureId;
+          {MOISTURE_OPTIONS.map((option) => {
+            const active = activeMoistureChoice === option.id;
             return (
               <button
-                key={item.id}
+                key={option.id}
                 type="button"
                 role="radio"
                 aria-checked={active}
-                onClick={() => handleFieldChange('moistureId', item.id)}
-                className={`min-h-[48px] px-3 py-2 rounded-xl border text-xs font-bold text-center cursor-pointer transition-all duration-200 ease-out ${
+                onClick={() => handleMoistureClick(option.id)}
+                className={`min-h-[48px] px-2 py-2 rounded-xl border text-xs font-bold whitespace-nowrap cursor-pointer transition-all duration-200 ease-out ${
                   active
                     ? 'bg-[#14532D] text-white border-[#14532D]'
-                    : 'bg-[#FAF8F5] text-[#1C1917] border-[#E7E5E4] hover:border-[#14532D]'
+                    : 'bg-[#FAF8F5] text-[#1C1917] border-stone-200 hover:border-[#14532D]'
                 }`}
               >
-                {item.label}
+                {option.label}
               </button>
             );
           })}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-4">
         <div>
           <label
             htmlFor="quantity-input"
-            className="block text-xs font-bold uppercase tracking-wider text-[#57534E] mb-1.5"
+            className="block text-sm font-bold text-[#1C1917] mb-2"
           >
-            Quantity (qtl)
+            Quantity (Qtl)
           </label>
-          <div className="flex items-stretch gap-1.5">
-            <input
-              id="quantity-input"
-              type="number"
-              min="1"
-              max="5000"
-              step="1"
-              required
-              value={formData.quantityQtl}
-              onChange={(e) => handleFieldChange('quantityQtl', e.target.value)}
-              className="w-full min-h-[48px] px-3 rounded-xl border border-[#E7E5E4] bg-[#FAF8F5] text-base font-extrabold text-[#1C1917] tabular-nums focus:outline-none focus:border-[#14532D] transition-all duration-200 ease-out"
-            />
-            <button
-              type="button"
-              onClick={() => adjustNumber('quantityQtl', 10, 1)}
-              className="min-h-[48px] px-2.5 rounded-xl border border-[#E7E5E4] bg-white hover:border-[#14532D] text-xs font-bold text-[#14532D] shrink-0 cursor-pointer transition-all duration-200 ease-out"
-            >
-              +10 qtl
-            </button>
-          </div>
+          <input
+            id="quantity-input"
+            type="number"
+            min="1"
+            max="5000"
+            step="1"
+            value={formData.quantityQtl}
+            onChange={(e) => handleFieldChange('quantityQtl', e.target.value)}
+            className="w-full min-h-[48px] px-3.5 rounded-xl border border-stone-200 bg-[#FAF8F5] text-base font-bold text-[#1C1917] tabular-nums focus:outline-none focus:border-[#14532D] transition-all duration-200 ease-out"
+          />
         </div>
 
         <div>
           <label
             htmlFor="price-input"
-            className="block text-xs font-bold uppercase tracking-wider text-[#57534E] mb-1.5"
+            className="block text-sm font-bold text-[#1C1917] mb-2"
           >
-            Trader Bid (₹/qtl)
+            Buyer Offer (₹/qtl)
           </label>
-          <div className="flex items-stretch gap-1.5">
-            <div className="relative flex items-center flex-1 min-w-0">
-              {!lowDataMode && (
-                <IndianRupee
-                  className="h-4 w-4 text-[#57534E] absolute left-3 pointer-events-none"
-                  aria-hidden="true"
-                />
-              )}
-              <input
-                id="price-input"
-                type="number"
-                min="100"
-                max="50000"
-                step="10"
-                required
-                value={formData.offeredPrice}
-                onChange={(e) => handleFieldChange('offeredPrice', e.target.value)}
-                className={`w-full min-h-[48px] pr-2 rounded-xl border border-[#E7E5E4] bg-[#FAF8F5] text-base font-extrabold text-[#1C1917] tabular-nums focus:outline-none focus:border-[#14532D] transition-all duration-200 ease-out ${
-                  lowDataMode ? 'pl-3' : 'pl-8'
-                }`}
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => adjustNumber('offeredPrice', 50, 100)}
-              className="min-h-[48px] px-2.5 rounded-xl border border-[#E7E5E4] bg-white hover:border-[#14532D] text-xs font-bold text-[#14532D] shrink-0 cursor-pointer transition-all duration-200 ease-out"
-            >
-              +₹50
-            </button>
-          </div>
+          <input
+            id="price-input"
+            type="number"
+            min="100"
+            max="50000"
+            step="10"
+            value={formData.offeredPrice}
+            onChange={(e) => handleFieldChange('offeredPrice', e.target.value)}
+            className="w-full min-h-[48px] px-3.5 rounded-xl border border-stone-200 bg-[#FAF8F5] text-base font-bold text-[#1C1917] tabular-nums focus:outline-none focus:border-[#14532D] transition-all duration-200 ease-out"
+          />
         </div>
       </div>
-
-      <button
-        type="submit"
-        disabled={isAnalyzing}
-        className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#14532D] text-white font-bold text-sm flex items-center justify-center gap-2 hover:bg-[#14532D]/90 disabled:opacity-60 cursor-pointer transition-all duration-200 ease-out"
-      >
-        {!lowDataMode && <BookmarkPlus className="h-4 w-4" aria-hidden="true" />}
-        <span>
-          {isAnalyzing ? 'Refreshing Verdict...' : 'Save Check to Field History'}
-        </span>
-      </button>
-    </form>
+    </section>
   );
 }

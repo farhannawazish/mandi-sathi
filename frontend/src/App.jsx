@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Navbar from './components/Navbar';
-import HeroBanner from './components/HeroBanner';
-import MandiRatesTicker from './components/MandiRatesTicker';
 import AdvisorForm from './components/AdvisorForm';
 import DecisionDashboard from './components/DecisionDashboard';
 import HistoryPanel from './components/HistoryPanel';
@@ -61,7 +59,6 @@ export default function App() {
   );
   const [backendConnected, setBackendConnected] = useState(false);
   const [aiConfigured, setAiConfigured] = useState(false);
-  const [season, setSeason] = useState('2026–27');
   const [crops, setCrops] = useState(BIHAR_CROPS);
   const [districts, setDistricts] = useState(BIHAR_DISTRICTS);
   const [moistureConditions, setMoistureConditions] =
@@ -74,7 +71,7 @@ export default function App() {
   const [advice, setAdvice] = useState(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [history, setHistory] = useState(readStoredHistory);
-  const decisionRef = useRef(null);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const requestSeqRef = useRef(0);
 
   useEffect(() => {
@@ -101,7 +98,6 @@ export default function App() {
 
       setBackendConnected(Boolean(rates.backendConnected));
       setAiConfigured(Boolean(rates.aiConfigured));
-      if (rates.season) setSeason(rates.season);
       if (Array.isArray(rates.crops)) setCrops(rates.crops);
       if (Array.isArray(rates.districts)) setDistricts(rates.districts);
       if (Array.isArray(rates.moistureConditions)) {
@@ -144,6 +140,22 @@ export default function App() {
     }
   }, []);
 
+  const recordEntry = useCallback((entry) => {
+    if (!entry) return;
+    setHistory((prev) => {
+      if (prev.length > 0 && isSameInput(prev[0].input, entry.input)) {
+        return prev;
+      }
+      const nextHistory = [entry, ...prev].slice(0, 20);
+      try {
+        localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(nextHistory));
+      } catch {
+        // Ignore storage quota errors.
+      }
+      return nextHistory;
+    });
+  }, []);
+
   const runAnalysis = useCallback(
     async (inputValues, { saveToHistory = false } = {}) => {
       const seq = ++requestSeqRef.current;
@@ -164,31 +176,8 @@ export default function App() {
         setBackendConnected(ok);
         setAdvice(result);
 
-        if (saveToHistory && entry) {
-          setHistory((prev) => {
-            if (prev.length > 0 && isSameInput(prev[0].input, entry.input)) {
-              const updated = [entry, ...prev.slice(1)];
-              try {
-                localStorage.setItem(
-                  HISTORY_STORAGE_KEY,
-                  JSON.stringify(updated)
-                );
-              } catch {
-                // Ignore storage errors.
-              }
-              return updated;
-            }
-            const nextHistory = [entry, ...prev].slice(0, 20);
-            try {
-              localStorage.setItem(
-                HISTORY_STORAGE_KEY,
-                JSON.stringify(nextHistory)
-              );
-            } catch {
-              // Ignore storage errors.
-            }
-            return nextHistory;
-          });
+        if (saveToHistory) {
+          recordEntry(entry);
         }
       } finally {
         if (seq === requestSeqRef.current) {
@@ -196,15 +185,23 @@ export default function App() {
         }
       }
     },
-    [crops, districts, moistureConditions]
+    [crops, districts, moistureConditions, recordEntry]
   );
 
-  // Auto-calculate on load and whenever form inputs settle
+  // Live recalculation on load and input changes
   useEffect(() => {
-    const timer = setTimeout(() => {
+    const analyzeTimer = setTimeout(() => {
       runAnalysis(formData, { saveToHistory: false });
-    }, 220);
-    return () => clearTimeout(timer);
+    }, 200);
+
+    const historyTimer = setTimeout(() => {
+      runAnalysis(formData, { saveToHistory: true });
+    }, 1000);
+
+    return () => {
+      clearTimeout(analyzeTimer);
+      clearTimeout(historyTimer);
+    };
   }, [formData, runAnalysis]);
 
   const toggleLowDataMode = () => {
@@ -225,31 +222,15 @@ export default function App() {
     runAnalysis(preset.values, { saveToHistory: true });
   };
 
-  const handleSelectCropFromTicker = (cropId) => {
-    setActivePresetId('');
-    setFormData((prev) => ({ ...prev, cropId }));
-  };
-
   const handleFormChange = (nextForm) => {
     setActivePresetId('');
     setFormData(nextForm);
-  };
-
-  const handleSaveSnapshot = (event) => {
-    event.preventDefault();
-    runAnalysis(formData, { saveToHistory: true });
   };
 
   const handleLoadHistoryEntry = (entry) => {
     setActivePresetId('');
     setFormData(entry.input);
     setAdvice(entry.advice);
-    requestAnimationFrame(() => {
-      decisionRef.current?.scrollIntoView({
-        behavior: lowDataMode ? 'auto' : 'smooth',
-        block: 'nearest',
-      });
-    });
   };
 
   const handleClearHistory = () => {
@@ -264,46 +245,30 @@ export default function App() {
       }`}
     >
       <Navbar
+        presets={presets}
+        activePresetId={activePresetId}
+        onSelectPreset={handleSelectPreset}
         isOnline={isOnline}
         backendConnected={backendConnected}
         aiConfigured={aiConfigured}
         lowDataMode={lowDataMode}
         onToggleLowData={toggleLowDataMode}
+        historyCount={history.length}
+        onOpenHistory={() => setIsHistoryOpen(true)}
       />
 
-      <HeroBanner
-        presets={presets}
-        activePresetId={activePresetId}
-        lowDataMode={lowDataMode}
-        onSelectPreset={handleSelectPreset}
-      />
-
-      <MandiRatesTicker
-        crops={crops}
-        season={season}
-        selectedCropId={formData.cropId}
-        onSelectCrop={handleSelectCropFromTicker}
-      />
-
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 mt-6 pb-8 space-y-6">
-        <div
-          id="analyzer"
-          className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
-        >
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-5">
             <AdvisorForm
               crops={crops}
               districts={districts}
-              moistureConditions={moistureConditions}
               formData={formData}
               onChange={handleFormChange}
-              onSaveSnapshot={handleSaveSnapshot}
-              isAnalyzing={isAnalyzing}
-              lowDataMode={lowDataMode}
             />
           </div>
 
-          <div ref={decisionRef} className="lg:col-span-7">
+          <div className="lg:col-span-7">
             <DecisionDashboard
               advice={advice}
               offeredPrice={formData.offeredPrice}
@@ -312,23 +277,16 @@ export default function App() {
             />
           </div>
         </div>
-
-        <HistoryPanel
-          history={history}
-          lowDataMode={lowDataMode}
-          onLoadEntry={handleLoadHistoryEntry}
-          onClearHistory={handleClearHistory}
-        />
       </main>
 
-      <footer className="w-full border-t border-[#E7E5E4] bg-white">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#57534E]">
-          <span>
-            Mandi-Sathi · Bihar {season} MSP &amp; Post-Harvest Advisory Portal
-          </span>
-          <span>Offline-Resilient Full-Stack Architecture</span>
-        </div>
-      </footer>
+      <HistoryPanel
+        isOpen={isHistoryOpen}
+        onClose={() => setIsHistoryOpen(false)}
+        history={history}
+        lowDataMode={lowDataMode}
+        onLoadEntry={handleLoadHistoryEntry}
+        onClearHistory={handleClearHistory}
+      />
     </div>
   );
 }

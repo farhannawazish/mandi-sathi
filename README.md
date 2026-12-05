@@ -7,7 +7,7 @@
 ## Solving Real Bihar Constraints
 
 1. **Full-Screen Responsive Web Portal + Entry-Level Smartphone Support:**
-   - Responsive `max-w-6xl mx-auto` layout featuring a sticky `Navbar`, `HeroBanner` with 1-tap Bihar presets, `MandiRatesTicker`, side-by-side `AdvisorForm` + `DecisionDashboard`, and `HistoryPanel`.
+   - Minimalist `max-w-6xl mx-auto` layout featuring a slim `Navbar` with 1-tap Bihar presets and `Saved Checks` drawer toggle, side-by-side `AdvisorForm` + `DecisionDashboard`, and slide-over `HistoryPanel`.
    - High sunlight contrast (`#FAF8F5` Warm Wheat Cream, `#14532D` Deep Forest Green, `#D97706` Mustard Harvest Gold), minimum `48px` touch targets, and a **Low-Data Mode** toggle that strips shadows, transitions, and decorative icons.
 2. **Dual-Layer Offline Resilience (Backend + Client Fallback):**
    - `backend/` provides Express REST endpoints (`POST /api/analyze`, `GET /api/mandi-rates`, `GET /api/history`, `DELETE /api/history`) powered by Gemini (`gemini-2.5-flash`) with an automatic deterministic Bihar MSP & moisture fallback.
@@ -50,8 +50,6 @@ mandi-sathi/
 │       │   └── biharMandiData.js
 │       ├── components/
 │       │   ├── Navbar.jsx
-│       │   ├── HeroBanner.jsx
-│       │   ├── MandiRatesTicker.jsx
 │       │   ├── AdvisorForm.jsx
 │       │   ├── DecisionDashboard.jsx
 │       │   └── HistoryPanel.jsx

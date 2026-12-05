@@ -1,75 +1,94 @@
-import { CheckCircle2, Sprout, Wifi, Zap } from 'lucide-react';
+import { History, Zap } from 'lucide-react';
 
 export default function Navbar({
+  presets,
+  activePresetId,
+  onSelectPreset,
   isOnline,
   backendConnected,
   aiConfigured,
   lowDataMode,
   onToggleLowData,
+  historyCount,
+  onOpenHistory,
 }) {
-  let statusLabel = 'Smart Offline Mode Ready';
-  let statusTone = 'bg-white/10 text-[#FDE68A] border-white/25';
-
-  if (isOnline && backendConnected && aiConfigured) {
-    statusLabel = 'Online: Live AI';
-    statusTone = 'bg-[#15803D] text-white border-white/25';
-  } else if (isOnline && backendConnected) {
-    statusLabel = 'Online: Bihar API';
-    statusTone = 'bg-white/15 text-white border-white/25';
-  }
+  const isLiveAi = isOnline && backendConnected && aiConfigured;
+  const statusText = isLiveAi ? 'Live AI' : 'Offline Ready';
 
   return (
-    <header className="sticky top-0 z-30 w-full bg-[#14532D] text-white border-b border-white/15">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          {!lowDataMode && (
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 text-[#FDE68A] border border-white/15">
-              <Sprout className="h-5 w-5" aria-hidden="true" />
-            </div>
-          )}
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="text-lg font-extrabold tracking-tight text-white leading-none">
-                Mandi-Sathi
-              </h1>
-              <span className="hidden sm:inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white/15 text-white/90">
-                Bihar Agri Portal
-              </span>
-            </div>
-            <p className="text-[11px] text-white/75 mt-0.5 truncate">
-              Stage 03 · Storage, Fair Pricing &amp; Buyer Advisory
-            </p>
-          </div>
+    <header className="sticky top-0 z-30 w-full bg-white border-b border-stone-200 px-4 sm:px-6">
+      <div className="max-w-6xl mx-auto min-h-16 py-2 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <span className="text-lg font-extrabold tracking-tight text-[#1C1917]">
+            Mandi-Sathi
+          </span>
+          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#14532D]/10 text-[#14532D]">
+            Bihar
+          </span>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold border transition-all duration-200 ${statusTone}`}
+        <nav
+          aria-label="Quick Demo Scenarios"
+          className="order-3 lg:order-2 w-full lg:w-auto flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0"
+        >
+          {presets.map((preset) => {
+            const active = activePresetId === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => onSelectPreset(preset)}
+                className={`min-h-[40px] px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer transition-all duration-200 ease-out ${
+                  active
+                    ? 'bg-[#14532D] text-white'
+                    : 'bg-stone-100 text-[#57534E] hover:bg-stone-200 hover:text-[#1C1917]'
+                }`}
+              >
+                {preset.title}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="order-2 lg:order-3 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenHistory}
+            className="min-h-[40px] px-3 rounded-lg border border-stone-200 bg-white hover:border-[#14532D] text-xs font-semibold text-[#1C1917] inline-flex items-center gap-1.5 cursor-pointer transition-all duration-200 ease-out"
           >
-            {!lowDataMode &&
-              (isOnline && backendConnected ? (
-                <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              ))}
-            <span>{statusLabel}</span>
-          </span>
+            {!lowDataMode && (
+              <History className="h-3.5 w-3.5 text-[#57534E]" aria-hidden="true" />
+            )}
+            <span>Saved Checks ({historyCount})</span>
+          </button>
 
           <button
             type="button"
             onClick={onToggleLowData}
             aria-pressed={lowDataMode}
-            className={`min-h-[48px] px-3.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all duration-200 ease-out ${
+            className={`min-h-[40px] px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all duration-200 ease-out ${
               lowDataMode
-                ? 'bg-white text-[#14532D] border-white'
-                : 'bg-white/10 text-white border-white/25 hover:bg-white/20'
+                ? 'bg-[#14532D] text-white border-[#14532D]'
+                : 'bg-white text-[#57534E] border-stone-200 hover:text-[#1C1917]'
             }`}
           >
             {!lowDataMode && (
-              <Zap className="h-4 w-4 text-[#FDE68A]" aria-hidden="true" />
+              <Zap className="h-3.5 w-3.5 text-[#D97706]" aria-hidden="true" />
             )}
-            <span>{lowDataMode ? 'Low-Data: ON' : 'Low-Data Mode'}</span>
+            <span className="hidden sm:inline">
+              {lowDataMode ? 'Low-Data On' : 'Low-Data'}
+            </span>
           </button>
+
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#57534E] pl-1">
+            <span
+              className={`h-2 w-2 rounded-full ${
+                isLiveAi ? 'bg-[#15803D]' : 'bg-[#D97706]'
+              }`}
+              aria-hidden="true"
+            />
+            <span>{statusText}</span>
+          </span>
         </div>
       </div>
     </header>

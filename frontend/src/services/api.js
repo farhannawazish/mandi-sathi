@@ -14,10 +14,17 @@ function resolveApiBase() {
 
 const API_BASE = resolveApiBase();
 
-function lookupContext(input, crops = BIHAR_CROPS, districts = BIHAR_DISTRICTS, conditions = MOISTURE_CONDITIONS) {
+function lookupContext(
+  input,
+  crops = BIHAR_CROPS,
+  districts = BIHAR_DISTRICTS,
+  conditions = MOISTURE_CONDITIONS
+) {
   const crop = crops.find((item) => item.id === input.cropId) || crops[0];
-  const district = districts.find((item) => item.id === input.districtId) || districts[0];
-  const moisture = conditions.find((item) => item.id === input.moistureId) || conditions[0];
+  const district =
+    districts.find((item) => item.id === input.districtId) || districts[0];
+  const moisture =
+    conditions.find((item) => item.id === input.moistureId) || conditions[0];
   const quantityQtl = Math.max(1, Number(input.quantityQtl) || 1);
   const offeredPrice = Math.max(0, Number(input.offeredPrice) || 0);
   return { crop, district, moisture, quantityQtl, offeredPrice };
@@ -58,25 +65,23 @@ export function calculateClientOfflineAdvice(input, catalog = {}) {
     if (offeredPrice >= fairMin * 0.96) {
       verdict = 'SELL NOW';
       channel = crop.altChannel;
-      riskReason =
-        'Fresh produce loses weight and quality rapidly in Bihar heat; lock in this fair offer today.';
-      summary = `Your offered price of ₹${offeredPrice.toLocaleString('en-IN')}/qtl meets the ${district.name} fair floor (₹${fairMin.toLocaleString('en-IN')}/qtl).`;
+      riskReason = 'Fresh produce loses value quickly; lock in this fair rate today.';
+      summary = `Your ₹${offeredPrice.toLocaleString('en-IN')}/qtl bid meets the ${district.name} fair floor.`;
       actionSteps = [
-        `Dispatch ${quantityQtl} qtl early morning in ventilated crates to avoid daytime heat loss.`,
-        `Confirm digital weighing and same-day UPI/bank settlement before loading at ${district.name}.`,
-        'Sort damaged or bruised fruit separately so Grade-A lots keep full price.',
+        'Dispatch early morning in ventilated crates to avoid heat.',
+        'Confirm digital weighing and same-day UPI settlement first.',
+        'Grade out bruised fruit to protect Grade-A rates.',
       ];
     } else {
       verdict = 'COLD STORAGE';
       channel = crop.primaryChannel;
       postHarvestCostPerQtl = crop.storageCostPerQtl || 180;
-      riskReason =
-        'High spoilage risk within 24–48 hours. Precooling or cold storage prevents a distress sale.';
-      summary = `Trader offer (₹${offeredPrice.toLocaleString('en-IN')}/qtl) is below ${district.name} fair value (₹${fairMin.toLocaleString('en-IN')}–₹${fairMax.toLocaleString('en-IN')}/qtl).`;
+      riskReason = 'High spoilage risk within 24–48 hours without cooling.';
+      summary = `Trader bid is below ${district.name} fair value (₹${fairMin.toLocaleString('en-IN')}–₹${fairMax.toLocaleString('en-IN')}/qtl).`;
       actionSteps = [
-        `Move ${quantityQtl} qtl to a nearby packhouse or cold storage within 6 hours of harvest.`,
-        `Contact local FPO or register lot on eNAM for direct metro wholesale buyers in ${district.name}.`,
-        'Pre-cool and grade into uniform boxes to capture ₹500–₹1,200/qtl higher buyer bids.',
+        'Shift stock to nearby cold storage within 6 hours.',
+        'Contact FPO or list on eNAM for metro buyers.',
+        'Pre-cool and grade into uniform boxes for better bids.',
       ];
     }
   } else if (moisture.id === 'high') {
@@ -87,15 +92,14 @@ export function calculateClientOfflineAdvice(input, catalog = {}) {
     channel = crop.pacsEligible
       ? 'Dry to <17%, then PACS / BSFC MSP Center'
       : `Dry to <14%, then ${crop.primaryChannel}`;
-    riskReason =
-      'Moisture above 17% fails PACS norms and triggers 10–14% weight and price cuts from traders.';
-    summary = `Do not sell wet ${crop.name} at ₹${offeredPrice.toLocaleString('en-IN')}/qtl. Sun-drying recovers full ${district.name} MSP/mandi rates.`;
+    riskReason = 'Moisture above 17% fails PACS norms and brings steep cuts.';
+    summary = `Sun-drying wet ${crop.name} recovers full ${district.name} MSP and mandi rates.`;
     actionSteps = [
-      `Spread ${quantityQtl} qtl thinly on clean tarpaulin sheets for 2 sunny days to bring moisture below 14%.`,
+      'Sun-dry on tarpaulin for 2 days below 14% moisture.',
       crop.pacsEligible
-        ? 'Get a moisture meter check at your nearest PACS center (17% cutoff) to qualify for ₹2,441–₹2,585 MSP.'
-        : `Verify moisture below 14% and list your dried lot on ${crop.primaryChannel}.`,
-      'Store temporarily in dry, off-floor PICS or airtight bags away from damp walls.',
+        ? 'Test moisture at PACS center (17% cutoff) for MSP.'
+        : 'Verify <14% moisture and list on eNAM mandi.',
+      'Store in dry, raised airtight bags away from walls.',
     ];
   } else if (moisture.id === 'medium' && offeredPrice < fairMin * 0.95) {
     verdict = 'DRY & HOLD';
@@ -103,13 +107,12 @@ export function calculateClientOfflineAdvice(input, catalog = {}) {
     riskLevel = 'Medium';
     riskScore = 50;
     channel = crop.primaryChannel;
-    riskReason =
-      '14–17% moisture attracts trader deductions; 1 day of sun-drying secures Grade-A mandi pricing.';
-    summary = `Trader offer is below the ₹${fairMin.toLocaleString('en-IN')}/qtl floor. Brief drying avoids moisture cuts.`;
+    riskReason = '14–17% moisture invites deductions; brief drying protects price.';
+    summary = `Brief sun-drying pushes your lot above the ₹${fairMin.toLocaleString('en-IN')}/qtl floor.`;
     actionSteps = [
-      `Sun-dry ${quantityQtl} qtl for 1 day until grains crack cleanly under teeth (<14% moisture).`,
-      `Request a fair quote of ₹${fairMin.toLocaleString('en-IN')}–₹${fairMax.toLocaleString('en-IN')}/qtl from ${crop.primaryChannel}.`,
-      'Keep your Aadhaar, land receipt, and bank passbook ready for PACS or eNAM e-payment.',
+      'Sun-dry 1 day until grains crack cleanly (<14%).',
+      `Request ₹${fairMin.toLocaleString('en-IN')}–₹${fairMax.toLocaleString('en-IN')}/qtl at ${district.name}.`,
+      'Keep Aadhaar, land receipt, and passbook ready for payment.',
     ];
   } else if (offeredPrice < fairMin * 0.92) {
     verdict = 'DRY & HOLD';
@@ -117,13 +120,12 @@ export function calculateClientOfflineAdvice(input, catalog = {}) {
     riskLevel = 'Low';
     riskScore = 22;
     channel = crop.primaryChannel;
-    riskReason =
-      'Dry stock stores safely with low spoilage risk; holding avoids selling below MSP/mandi benchmark.';
-    summary = `Your grain is dry, but ₹${offeredPrice.toLocaleString('en-IN')}/qtl undercuts the ${district.name} benchmark by ₹${(fairMin - offeredPrice).toLocaleString('en-IN')}/qtl.`;
+    riskReason = 'Dry stock stores safely; holding avoids selling below benchmark.';
+    summary = `Bid trails ${district.name} fair rate by ₹${(fairMin - offeredPrice).toLocaleString('en-IN')}/qtl.`;
     actionSteps = [
-      `Hold ${quantityQtl} qtl in dry, raised storage bags instead of accepting a low farm-gate bid.`,
-      `Check active buyer bids at ${district.name} via ${crop.primaryChannel} or ${crop.altChannel}.`,
-      'Compare transport cost (~₹40–₹70/qtl) against the higher mandi/PACS payout before moving stock.',
+      'Hold dry stock in raised bags, skip low bids.',
+      'Compare active bids at district mandi or PACS.',
+      'Factor ₹50/qtl transport before moving grain to mandi.',
     ];
   } else {
     verdict = 'SELL NOW';
@@ -133,15 +135,13 @@ export function calculateClientOfflineAdvice(input, catalog = {}) {
     riskScore = moisture.id === 'dry' ? 18 : 42;
     riskReason =
       moisture.id === 'dry'
-        ? 'Dry condition and strong price offer minimize both storage and market risk.'
-        : 'Price is competitive; sell quickly before 14–17% moisture causes heating in bags.';
-    summary = `Offered ₹${offeredPrice.toLocaleString('en-IN')}/qtl aligns well with ${district.name} fair rates (₹${fairMin.toLocaleString('en-IN')}–₹${fairMax.toLocaleString('en-IN')}/qtl).`;
+        ? 'Dry grain and competitive offer minimize storage risk.'
+        : 'Competitive bid; sell promptly before moisture warms bags.';
+    summary = `Offered ₹${offeredPrice.toLocaleString('en-IN')}/qtl aligns with ${district.name} mandi benchmarks.`;
     actionSteps = [
-      `Lock in the price for ${quantityQtl} qtl on electronic weighing scales with zero arbitrary weight cuts.`,
-      crop.pacsEligible
-        ? `Check if ${crop.primaryChannel} offers an extra ₹${Math.max(0, crop.msp2026 - offeredPrice)}/qtl before finalizing.`
-        : `Also ask one ${crop.altChannel} buyer to match or beat ₹${fairMid.toLocaleString('en-IN')}/qtl.`,
-      'Collect a signed receipt and confirm full bank/UPI payment before stock leaves your gate.',
+      'Weigh on electronic scales with zero arbitrary cuts.',
+      'Verify PACS or eNAM rate before finalizing sale.',
+      'Collect signed receipt and full UPI/bank payment upfront.',
     ];
   }
 
@@ -156,6 +156,7 @@ export function calculateClientOfflineAdvice(input, catalog = {}) {
     verdict,
     fairPriceMin: fairMin,
     fairPriceMax: fairMax,
+    fairTarget: targetPrice,
     estimatedNetGain,
     spoilageRisk: {
       level: riskLevel,
