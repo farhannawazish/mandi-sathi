@@ -1,7 +1,10 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import express from 'express';
 import cors from 'cors';
 import advisorRoutes from './routes/advisorRoutes.js';
+
+dotenv.config({ path: new URL('./.env', import.meta.url) });
+dotenv.config();
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
