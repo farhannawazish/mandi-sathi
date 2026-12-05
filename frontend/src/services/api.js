@@ -5,7 +5,14 @@ import {
   MOISTURE_CONDITIONS,
 } from '../data/biharMandiData.js';
 
-const API_BASE = (import.meta.env?.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
+function resolveApiBase() {
+  const raw = import.meta.env?.VITE_API_BASE_URL?.trim();
+  if (!raw) return '/api';
+  const cleaned = raw.replace(/\/+$/, '');
+  return cleaned.endsWith('/api') ? cleaned : `${cleaned}/api`;
+}
+
+const API_BASE = resolveApiBase();
 
 function lookupContext(input, crops = BIHAR_CROPS, districts = BIHAR_DISTRICTS, conditions = MOISTURE_CONDITIONS) {
   const crop = crops.find((item) => item.id === input.cropId) || crops[0];
@@ -189,7 +196,7 @@ export async function fetchMandiRates() {
   }
 
   try {
-    const res = await fetchWithTimeout(`${API_BASE}/mandi-rates`, {}, 3500);
+    const res = await fetchWithTimeout(`${API_BASE}/mandi-rates`, {}, 5000);
     if (!res.ok) return localFallback;
     const data = await res.json();
     return {

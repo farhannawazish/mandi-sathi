@@ -38,6 +38,7 @@ mandi-sathi/
 │       └── geminiService.js   # Gemini API integration + deterministic offline/fallback engine
 ├── frontend/
 │   ├── package.json
+│   ├── vercel.json            # SPA rewrite rules for Vercel deployment
 │   ├── vite.config.js         # Vite + Tailwind CSS + /api proxy to localhost:5000
 │   ├── .env.example
 │   ├── index.html
@@ -56,6 +57,7 @@ mandi-sathi/
 │       │   └── HistoryPanel.jsx
 │       └── services/
 │           └── api.js         # Calls Express backend with automatic client-side offline fallback
+├── render.yaml                # Render Blueprint for backend deployment
 ├── design.md
 ├── USER_FLOW.md
 └── README.md
@@ -88,3 +90,26 @@ cd frontend
 npm run build
 npm run preview
 ```
+
+---
+
+## Deployment (Render + Vercel)
+
+### Backend on Render (`backend/`)
+You can deploy via the root [`render.yaml`](./render.yaml) Blueprint or create a Render **Web Service** manually:
+- **Root Directory:** `backend`
+- **Build Command:** `npm install`
+- **Start Command:** `npm start`
+- **Health Check Path:** `/api/health`
+- **Environment Variables:**
+  - `GEMINI_API_KEY` *(optional)* — enables live Gemini 2.5 Flash advice; falls back to the deterministic engine if omitted.
+  - `CORS_ORIGIN` *(optional)* — comma-separated Vercel frontend URLs (e.g. `https://mandi-sathi.vercel.app`). Leave blank to allow all origins.
+
+### Frontend on Vercel (`frontend/`)
+Create a Vercel project pointing to this repository:
+- **Root Directory:** `frontend`
+- **Framework Preset:** `Vite`
+- **Build Command:** `npm run build`
+- **Output Directory:** `dist`
+- **Environment Variables:**
+  - `VITE_API_BASE_URL` — your deployed Render URL (e.g. `https://mandi-sathi-backend.onrender.com`). Both base URLs and `/api`-suffixed URLs are normalized automatically.
